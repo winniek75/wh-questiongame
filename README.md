@@ -1,3 +1,19 @@
+# 疑問詞ゲーム
+
+| 場所 | 内容 |
+|---|---|
+| `/monster/` | **ギモンスターズ**：答えを見て、合う疑問詞のモンスターでモヤモヤをはらうゲーム（全7ステージ・135問・音声つき） |
+| `/` | 疑問詞クイズ（これまでの版。下の説明） |
+
+## ギモンスターズ（`monster/`）
+
+- `data.js` 疑問詞・ステージ・問題 ／ `art.js` モンスターの絵 ／ `sound.js` 読み上げ・効果音・BGM ／ `game.js` 本体
+- 問題を足したら音声も作る：`node tools/list_texts.js > texts.json && python3 tools/make_tts.py texts.json <kokoro.onnx> <voices.bin>`（音声がない文は端末の声で読む）
+- 直接開くURL：`/monster/?stage=1`〜`7`、`/monster/?open=1`（全ステージを開ける）
+- 学習記録：`wise-xp.js`（slug `wh-monsters`、1問ごとの項目は `wh:when` など）。進み具合・図鑑は端末に生徒ごとに保存
+
+---
+
 # ❓ 疑問詞クイズ | Question Words Quiz
 
 小〜中学生向けの疑問詞（Question Words）を瞬時に判断するPOPなクイズゲーム。

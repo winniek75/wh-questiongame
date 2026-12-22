@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<base href="/monster/">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ギモンスターズ｜疑問詞ゲーム</title>
+<meta name="description" content="答えを見て、ぴったりの疑問詞モンスターでモヤモヤをはらうゲーム">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Mochiy+Pop+One&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="home" class="screen">
+  <a class="portal-link" href="https://wise-englishclub.com/">🏠 学習ホームにもどる</a>
+  <header class="hero">
+    <div class="cast" id="cast"></div>
+    <h1>ギモンスターズ</h1>
+    <p>答えを見て、ぴったりの疑問詞でモヤモヤをはらおう</p>
+  </header>
+  <button class="go" id="goBtn"></button>
+  <div class="goals">
+    <div class="goal" id="eggGoal"></div>
+    <div class="goal" id="missionGoal"></div>
+  </div>
+  <nav class="stages" id="stages" aria-label="ステージ"></nav>
+  <button class="wide" id="zukanBtn"></button>
+  <section class="opts" id="opts" aria-label="せってい"></section>
+</main>
+
+<main id="zukan" class="screen" hidden>
+  <div class="bar"><button class="small" data-home>もどる</button></div>
+  <div class="zt"><h2>モンスター図鑑</h2><span id="zCount"></span></div>
+  <p class="note">正解するほど育つよ（15回でかんむり、50回でつばさ）。たまごから色ちがいが生まれるよ。</p>
+  <div class="zgrid" id="zgrid"></div>
+</main>
+
+<main id="play" hidden>
+  <div class="hud">
+    <button class="pause" id="pauseBtn" aria-label="ひとやすみ">Ⅱ</button>
+    <div class="hearts" id="hearts" aria-label="ハート"></div>
+    <div class="score" id="score">0</div>
+  </div>
+  <div class="strip" id="strip" aria-live="polite"></div>
+  <div class="field" id="field">
+    <div class="scene" id="scene"></div>
+    <div id="foes"></div>
+    <div id="boss" hidden></div>
+    <canvas id="fx"></canvas>
+    <div class="combo" id="combo"></div>
+    <div class="banner" id="banner"></div>
+    <button class="bomb" id="bombBtn" hidden></button>
+  </div>
+  <div class="fever"><i id="feverBar"></i><span id="feverTxt">フィーバー</span></div>
+  <div class="pad" id="pad"></div>
+</main>
+
+<div id="modal" hidden role="dialog" aria-modal="true"><div class="sheet" id="sheet"></div></div>
+
+<script src="https://cdn.jsdelivr.net/gh/winniek75/wise-xp-sdk@4622b120825cd132380d629abd61e914aa710484/wise-xp.js"></script>
+<script src="data.js"></script>
+<script src="art.js"></script>
+<script src="sound.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

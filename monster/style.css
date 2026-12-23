@@ -16,7 +16,7 @@ svg{display:block;width:100%;height:auto;overflow:visible}
 .cast span{width:25%;max-width:120px;margin:0 -8px}
 .cast span:nth-child(odd){transform:translateY(8px) rotate(-5deg)}
 h1{font:400 clamp(38px,11.5vw,64px)/1.1 var(--pop);color:var(--sun);-webkit-text-stroke:6px var(--ink);paint-order:stroke fill;letter-spacing:.03em}
-.hero p{margin-top:10px;font-size:15px;text-wrap:balance}
+.hero p{word-break:auto-phrase;margin-top:10px;font-size:15px;text-wrap:balance}
 .go{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;margin:20px 0 18px;padding:14px 16px;background:var(--red);color:#fff;border:4px solid var(--ink);border-radius:24px;box-shadow:0 7px 0 var(--ink);font:400 24px/1.25 var(--pop)}
 .go small{display:block;font:700 14px/1.4 var(--ja)}
 .go:active,.big:active{transform:translateY(5px);box-shadow:0 2px 0 var(--ink)}
@@ -42,6 +42,17 @@ h1{font:400 clamp(38px,11.5vw,64px)/1.1 var(--pop);color:var(--sun);-webkit-text
 .opt>span{width:7.5em}
 .opt button{min-height:44px;padding:0 14px;border-radius:12px;background:#a9d9bf}
 .opt button[aria-pressed=true]{background:var(--ink);color:#fff}
+
+/* レベル */
+.levels{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:18px}
+.levels button{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:76px;border:3px solid var(--ink);border-radius:18px;background:var(--paper)}
+.levels i,.pick i{font-style:normal;font-size:26px;line-height:1.2}
+.levels b{font:400 clamp(15px,4.4vw,19px)/1.3 var(--pop)}
+.levels button[aria-pressed=true]{background:var(--sun);box-shadow:inset 0 0 0 3px var(--ink)}
+.levels p{grid-column:1/-1;text-align:center;font-size:14px}
+.levels+.go{margin-top:12px}
+.pick{display:flex;align-items:center;gap:14px;width:100%;min-height:76px;margin-top:12px;padding:8px 14px;text-align:left;font-size:14px;line-height:1.5;border:3px solid var(--ink);border-radius:18px;background:var(--mint)}
+.pick i{font-size:36px}.pick b{display:block;font:400 20px/1.3 var(--pop)}
 
 /* ── 図鑑 ── */
 .bar{display:flex;align-items:center;min-height:56px}.zt{display:flex;align-items:baseline;gap:12px;margin-top:6px}.zt h2{font:400 24px var(--pop)}.zt span{font:600 18px var(--en)}
@@ -114,6 +125,17 @@ body.playing #wise-xp-widget{display:none!important}
 @keyframes pt{to{transform:translateY(-12px)}}
 .shake{animation:shake .32s}
 @keyframes shake{25%{transform:translateX(-9px)}50%{transform:translateX(8px)}75%{transform:translateX(-5px)}}
+/* はじめて・やさしい のカード */
+.hearts small{font:700 17px var(--ja);letter-spacing:0}
+.foe .card strong,.abtn strong{display:block;font:900 clamp(18px,5.2vw,27px)/1.25 var(--ja)}
+.foe .card em,.abtn em{display:block;font:500 clamp(13px,3.6vw,17px)/1.3 var(--en);font-style:normal;color:#5b5170}
+.foe .card em u,.foe .card em s,.abtn em s,.abtn em u{text-decoration:none}
+.foe .card em u,.abtn em u,em.shut s{display:none}.foe .card em.shut u{display:inline;color:#6a6085}
+.ask small{display:block;margin-top:4px;font:700 15px/1.4 var(--ja);color:#5b5170}
+.ask b{color:var(--c)}
+.pad.n2,.pad.ans.two{grid-template-columns:repeat(2,1fr)}
+.n2 .wbtn{min-height:clamp(104px,18vh,160px)}.n2 .wbtn .mon{width:clamp(64px,11vh,104px)}
+.foe .card .pic{font-size:clamp(36px,10.5vw,58px)}.foe .card .many,.abtn .many{font-size:clamp(24px,7.4vw,40px);line-height:1.6;white-space:nowrap}.abtn .many{font-size:clamp(17px,4.6vw,30px);white-space:normal;line-height:1.3}
 /* ボス・おさらい */
 #boss{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;padding:8px 12px}
 .king{width:min(44%,24vh,220px)}
@@ -125,7 +147,7 @@ body.playing #wise-xp-widget{display:none!important}
 .ask p{font:700 14px/1.4 var(--ja);margin-bottom:4px}
 .ask button{min-height:48px;padding:0 18px;border-radius:14px;background:var(--sun);border:3px solid var(--ink);font:700 17px var(--ja)}
 .time{width:min(100%,540px);height:12px;background:#fff;border:2.5px solid var(--ink);border-radius:7px;overflow:hidden}.time i{display:block;height:100%;background:var(--red);transform-origin:left}
-.pad.ans{grid-template-columns:repeat(3,1fr)}
+.pad.ans{grid-template-columns:repeat(3,minmax(0,1fr))}
 .abtn{min-height:clamp(96px,16vh,140px);padding:6px;border-radius:18px;background:var(--paper);font:600 clamp(16px,4.4vw,22px)/1.15 var(--en);box-shadow:0 5px 0 rgba(0,0,0,.4)}
 .abtn span{display:block;font-size:34px}
 .abtn.ok{background:#b8f0c8}.abtn.no{background:#ffc9c2}
@@ -134,7 +156,7 @@ body.playing #wise-xp-widget{display:none!important}
 #modal{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:14px;background:rgba(43,31,75,.72);overflow:auto}
 .sheet{width:min(100%,480px);padding:22px 18px;background:var(--paper);border:4px solid var(--ink);border-radius:26px;text-align:center}
 .sheet h2{font:400 clamp(24px,7vw,32px)/1.3 var(--pop);margin-bottom:8px}
-.sheet>p{line-height:1.6;font-size:15px}
+.sheet>p{word-break:keep-all;overflow-wrap:anywhere;line-height:1.6;font-size:15px}
 .big{display:block;width:100%;min-height:58px;margin-top:14px;padding:8px;background:var(--red);color:#fff;border:3px solid var(--ink);border-radius:18px;box-shadow:0 5px 0 var(--ink);font:400 20px var(--pop)}
 .sub{display:block;width:100%;min-height:48px;margin-top:10px;border-radius:14px;background:var(--mint);font-size:16px}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}

@@ -1,7 +1,7 @@
 /* 音：英語の読み上げ（tts/<FNV1aハッシュ>.mp3、なければ端末の声）・効果音・BGM。
  * iPhone/iPad はタップのあとでないと鳴らないので、最初のタップで Snd.unlock() を呼ぶ。 */
 const Snd = (() => {
-  let ctx, voiceG, sfxG, musG, cur = null, seq = 0, timer = null, step = 0, nextT = 0, tempo = 1;
+  let ctx, voiceG, sfxG, musG, cur = null, seq = 0, timer = null, step = 0, nextT = 0, tempo = 1, talking = 0;
   const opt = { voice: true, music: true, sfx: true };
   const bufs = new Map();
   const key = (t) => { let h = 0x811c9dc5; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, '0'); };
@@ -22,14 +22,14 @@ const Snd = (() => {
     return bufs.get(t);
   }
   function stop() {
-    seq++;
+    seq++; talking = 0;
     if (cur) { try { cur.stop(); } catch (e) { /* もう止まっている */ } cur = null; }
     if (window.speechSynthesis) speechSynthesis.cancel();
   }
   async function say(...texts) {
     if (!opt.voice || !ctx) return;
     stop();
-    const id = seq;
+    const id = seq; talking = id;
     for (const t of texts) {
       let b = null;
       try { b = await load(t); } catch (e) { b = null; }
@@ -38,6 +38,7 @@ const Snd = (() => {
       else if (window.speechSynthesis) await new Promise((done) => { const u = new SpeechSynthesisUtterance(t); u.lang = 'en-US'; u.rate = .9; u.onend = u.onerror = done; speechSynthesis.speak(u); setTimeout(done, 5000); });
       if (id !== seq) return;
     }
+    talking = 0;
   }
   function preload(texts) { if (ctx && opt.voice) texts.reduce((p, t) => p.then(() => load(t)).catch(() => {}), Promise.resolve()); }
   function tone(f, t, d, type = 'square', v = .5, to = null, out = sfxG) {
@@ -77,5 +78,5 @@ const Snd = (() => {
       }
     }, 50);
   }
-  return { opt, unlock, say, stop, preload, fx, music, tempo: (v) => { tempo = v; } };
+  return { opt, busy: () => !!talking, unlock, say, stop, preload, fx, music, tempo: (v) => { tempo = v; } };
 })();

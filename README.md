@@ -2,14 +2,15 @@
 
 | 場所 | 内容 |
 |---|---|
-| `/monster/` | **ギモンスターズ**：答えを見て、合う疑問詞のモンスターでモヤモヤをはらうゲーム（全7ステージ・135問・音声つき） |
+| `/monster/` | **ギモンスターズ**：答えを見て、合う疑問詞のモンスターでモヤモヤをはらうゲーム（3レベル・221問・音声つき） |
 | `/` | 疑問詞クイズ（これまでの版。下の説明） |
 
 ## ギモンスターズ（`monster/`）
 
 - `data.js` 疑問詞・ステージ・問題 ／ `art.js` モンスターの絵 ／ `sound.js` 読み上げ・効果音・BGM ／ `game.js` 本体
+- `easy.js` レベル（🌱はじめて／🌼やさしい／🔥ふつう）と、読むのがゆっくりな子向けの問題。はじめては日本語が大きく出て敵が待つ（ゲームオーバーなし）、やさしいは短い英語が先で日本語があとから出る
 - 問題を足したら音声も作る：`node tools/list_texts.js > texts.json && python3 tools/make_tts.py texts.json <kokoro.onnx> <voices.bin>`（音声がない文は端末の声で読む）
-- 直接開くURL：`/monster/?stage=1`〜`7`、`/monster/?open=1`（全ステージを開ける）
+- 直接開くURL：`/monster/?stage=1`〜`7`（ふつう）、`/monster/?level=first&stage=1`〜`6`（はじめて。`level=easy` で やさしい）、`/monster/?open=1`（全ステージを開ける）
 - 学習記録：`wise-xp.js`（slug `wh-monsters`、1問ごとの項目は `wh:when` など）。進み具合・図鑑は端末に生徒ごとに保存
 
 ---

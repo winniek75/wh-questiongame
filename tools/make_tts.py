@@ -7,7 +7,8 @@ from kokoro_onnx import Kokoro
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'monster', 'tts')
 # 数字は読みまちがえないように、読み上げ用のつづりにする
-SAY = {'At 7:00.': "At seven o'clock.", 'On May 5th.': 'On May fifth.', '500 yen.': 'Five hundred yen.',
+SAY = {'100 yen.': 'One hundred yen.', '200 yen.': 'Two hundred yen.', '300 yen.': 'Three hundred yen.', '400 yen.': 'Four hundred yen.',
+       '10 yen.': 'Ten yen.', '50 yen.': 'Fifty yen.', 'At 7:00.': "At seven o'clock.", 'On May 5th.': 'On May fifth.', '500 yen.': 'Five hundred yen.',
        '10 dollars.': 'Ten dollars.', "It's 100 yen.": "It's one hundred yen.", '3,000 yen.': 'Three thousand yen.',
        "It's 200 yen.": "It's two hundred yen.", '50 dollars.': 'Fifty dollars.', "It's 300 yen.": "It's three hundred yen.",
        '1,000 yen.': 'One thousand yen.', "They're 5 dollars.": "They're five dollars.",

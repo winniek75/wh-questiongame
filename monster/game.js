@@ -170,11 +170,12 @@ function intro(list, i, done) {
   const w = list[i], W = WORDS[w], q = L.bank.find((x) => x.w === w);
   ws(w).seen = true; persist();
   modal(`<p>${J('新', 'あたら')}しい なかま ${i + 1} / ${list.length}</p><div class="pic">${buddy(w)}</div><b>${W.en}</b><div class="mean">${W.ja}</div>
-    ${L.kana ? `<div class="ex">${half(q)}<br>${q.e} ${q.aj}</div><p>${mark(q)}<br>${q.a}</p>` : `<div class="ex">${mark(q)}<br>${q.e} ${q.a}</div><p>${q.ja}</p>`}<div class="row"><button class="sub" id="hear">🔊 もう1${J('回', 'かい')}</button><button class="big" id="ok">${i + 1 < list.length ? 'つぎへ' : 'スタート'}</button></div>`, 'intro');
+    ${L.kana ? `<div class="ex">${half(q)}<br>${q.e} ${q.aj}</div><p>${mark(q)}<br>${q.a}</p>` : `<div class="ex">${mark(q)}<br>${q.e} ${q.a}</div><p>${q.ja}</p>`}<div class="row"><button class="sub" id="hear">🔊 もう1${J('回', 'かい')}</button><button class="big" id="ok">${i + 1 < list.length ? 'つぎへ' : 'スタート'}</button></div><button class="back-link" id="introBack">← もどる</button>`, 'intro');
   $('sheet').style.setProperty('--c', W.c);
   const hear = () => Snd.say(W.en + '?', q.q, q.a);
   hear(); $('hear').onclick = hear;
   $('ok').onclick = () => { Snd.fx('tap'); if (i + 1 < list.length) intro(list, i + 1, done); else { closeModal(); Snd.stop(); done(); } };
+  $('introBack').onclick = () => { Snd.stop(); home(); };
 }
 const mark = (q) => `<b style="--c:${WORDS[q.w].c}">${WORDS[q.w].en}</b>${q.q.slice(WORDS[q.w].en.length)}`;
 /** 日本語の質問の疑問詞だけ英語にしたもの（Where に すんでる？）。w が空なら穴あき */
@@ -566,9 +567,11 @@ function reviewDone() {
 function pause() {
   if (!G || G.paused || !$('modal').hidden) return;
   G.paused = true; Snd.stop(); Snd.music(false);
-  modal('<h2>ひとやすみ</h2><button class="big" id="resume">つづける</button><button class="sub" id="quit">やめて ホームへ</button>');
+  const portal = window.parent === window ? '<a class="sub portal-btn" id="toPortal" href="https://wise-englishclub.com/">🏠 学習ホームに もどる</a>' : '';
+  modal(`<h2>ひとやすみ</h2><p>やめても、おぼえた ことばは のこるよ</p><button class="big" id="resume">つづける</button><button class="sub" id="quit">やめて ゲームの ホームへ</button>${portal}`);
   $('resume').onclick = () => { Snd.unlock(); closeModal(); G.paused = false; Snd.music(true); };
   $('quit').onclick = () => { report(); persist(); home(); };
+  if ($('toPortal')) $('toPortal').onclick = () => { report(); persist(); };
 }
 $('pauseBtn').onclick = pause;
 document.addEventListener('visibilitychange', () => { if (document.hidden) { persist(); pause(); } });

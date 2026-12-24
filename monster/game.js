@@ -1,8 +1,9 @@
 /* ギモンスターズ 本体
  * 答えのカードを持って近づく「モヤモヤ」を、合う疑問詞のモンスターで はらう。
  * ウェーブの間にパワーアップを1つ選び、最後はボス。正解の回数でモンスターが育ち、たまごから色ちがいが出る。
+ * 定着のしくみ：新しい疑問詞は1回に1つ（stepsOf）、なかよし♥3つで次へ、まちがえた疑問詞は少しあとにまた出る、日をあけた「きょうの おさらい」。
  * レベル（はじめて／やさしい／ふつう）は easy.js の LEVELS。
- * URL: ?level=first|easy|normal、?stage=番号 で直接開始（level がなければ ふつう）、?open=1 で全ステージを開ける（授業用） */
+ * URL: ?level=first|easy|normal、?stage=番号（&step=番号）で直接開始（level がなければ ふつう）、?open=1 で全ステージを開ける（授業用） */
 const $ = (id) => document.getElementById(id);
 const el = (cls, html = '') => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; return d; };
 const rnd = (n) => Math.floor(Math.random() * n);
@@ -14,7 +15,7 @@ const EGG_NEED = 40, MISSION_NEED = 8;
 const pid = (() => { try { return localStorage.getItem('wise_xp_player_id') || 'guest'; } catch (e) { return 'guest'; } })();
 const KEY = 'gimon::' + pid;
 const save = (() => {
-  const d = { level: null, lv: { first: {}, easy: {} }, stages: {}, words: {}, colors: {}, equip: {}, egg: 0, eggs: 0, recent: [], intro: false, mission: null, opt: { speed: 'normal', hint: 'auto', sound: 'all' } };
+  const d = { level: null, lv: { first: {}, easy: {} }, stages: {}, words: {}, colors: {}, equip: {}, egg: 0, eggs: 0, recent: [], intro: false, mission: null, opt: { pace: 'three', speed: 'normal', hint: 'auto', sound: 'all' } };
   try {
     let raw = localStorage.getItem(KEY);
     // 名前が決まる前に遊んだ分は、最初に決まった人へ引きつぐ
@@ -26,6 +27,42 @@ const save = (() => {
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { /* 保存できない端末でも遊べる */ } };
 const ws = (w) => (save.words[w] = save.words[w] || { ok: 0, ng: 0, seen: false });
 const lvOf = (ok) => (ok >= 50 ? 3 : ok >= 15 ? 2 : 1);
+/* ── なかよし度（♥0〜5） ── はじめの1回で合った数と、さいきん10回の正解率で決まる。
+ * ♥4・♥5 は、べつの日にも答えられたときだけ。同じ日に何回やっても ♥3 まで */
+function dayNo() { const d = new Date(); return Math.floor((d - d.getTimezoneOffset() * 6e4) / 864e5); }
+const HEART_OK = 3, GAP = [1, 3, 7, 14, 30], TRY_MAX = 3;
+function heartsOf(w) {
+  const s = ws(w), rec = (s.rec || []).slice(-8), days = s.days || 0;
+  const rate = rec.length >= 6 ? rec.reduce((a, b) => a + b, 0) / rec.length : (s.ok + 1) / (s.ok + s.ng + 1);
+  const h = s.ok >= 30 && days >= 3 ? 5 : s.ok >= 16 && days >= 2 ? 4 : s.ok >= 8 ? 3 : s.ok >= 4 ? 2 : s.ok ? 1 : 0;
+  return Math.min(h, rate < .6 ? 1 : rate < .75 ? 2 : 5);
+}
+const heartRow = (n) => `<i class="hs" aria-label="なかよし ${n}">${[1, 2, 3, 4, 5].map((i) => `<s class="${i <= n ? '' : 'off'}">♥</s>`).join('')}</i>`;
+const byOrder = (a) => [...a].sort((x, y) => Object.keys(WORDS).indexOf(x) - Object.keys(WORDS).indexOf(y));
+/** ステージを、新しい疑問詞が1つずつ ふえるステップに分ける（最初のステージだけは2つから） */
+function stepsOf(st) {
+  if (st.endless) return [{ add: [], words: st.words }];
+  const before = new Set(L.stages.slice(0, L.stages.indexOf(st)).flatMap((s) => s.words)), add = st.words.filter((w) => !before.has(w));
+  if (!add.length) return [{ add: [], words: st.words }];
+  const first = before.size ? 1 : 2;
+  return add.slice(first - 1).map((_, i) => ({ add: i ? [add[i + first - 1]] : add.slice(0, first), words: st.words.filter((w) => before.has(w) || add.indexOf(w) < i + first) }));
+}
+const stepNow = (st) => { const r = prog()[st.id] || {}, n = stepsOf(st).length; return r.clear ? n - 1 : Math.min(r.step || 0, n - 1); };
+/** 前に会った なかまも、まざって出てくる（ひさしぶり・にがてな順） */
+function withGuests(st, words) {
+  const size = Math.max(words.length, Math.min(4, st.id === 1 ? 0 : Math.max(3, words.length + 1)));
+  const old = [...new Set(L.stages.slice(0, L.stages.indexOf(st)).flatMap((s) => s.words))].filter((w) => !words.includes(w));
+  const key = (w) => heartsOf(w) * 2 + ((ws(w).due || 0) - dayNo()) * .3 + Math.random();
+  return byOrder([...words, ...old.map((w) => [w, key(w)]).sort((a, b) => a[1] - b[1]).slice(0, size - words.length).map((x) => x[0])]);
+}
+/* ── きょうの おさらい ── 会った日の次の日、3日後、7日後…と あけて また会う */
+const dueWords = () => {
+  const here = new Set(L.stages.flatMap((s) => s.words)), t = dayNo();
+  return Object.keys(WORDS).filter((w) => here.has(w) && ws(w).seen && ws(w).ok && (ws(w).due || 0) <= t).sort((a, b) => heartsOf(a) - heartsOf(b) || (ws(a).due || 0) - (ws(b).due || 0)).slice(0, L.kana ? 3 : 4);
+};
+/** 新しい疑問詞は1日3つまで（せっていで「いくつでも」にできる）。それより先は あした */
+const DAY_NEW = 3;
+const tomorrow = (st, n) => !allOpen && save.opt.pace !== 'free' && save.nday === dayNo() && save.nnew >= DAY_NEW && stepsOf(st)[n].add.some((w) => !ws(w).seen);
 const mon = (w) => buddy(w, save.equip[w] || 0, lvOf(ws(w).ok));
 const params = new URLSearchParams(location.search);
 const allOpen = params.get('open') === '1';
@@ -56,6 +93,7 @@ function mission() {
 
 /* ───────── ホーム ───────── */
 const OPTS = [
+  ['pace', '新しい なかま', [['three', '1日3つまで'], ['free', 'いくつでも']]],
   ['speed', 'はやさ', [['slow', 'ゆっくり'], ['normal', 'ふつう'], ['fast', 'はやい']]],
   ['hint', '日本語ヒント', [['auto', 'おぼえたら消す'], ['on', 'いつも出す'], ['off', '出さない']]],
   ['sound', '音', [['all', '全部'], ['nobgm', '音楽なし'], ['off', '音なし']]],
@@ -76,8 +114,12 @@ function home() {
   const open = L.stages.filter(isOpen), P = prog();
   const next = open.find((s) => !(P[s.id] && P[s.id].clear)) || open[open.length - 1];
   $('lead').textContent = J('答えを見て、ぴったりの疑問詞でモヤモヤをはらおう', 'こたえに ぴったりの モンスターで モヤモヤを はらおう');
-  $('goBtn').innerHTML = lvKey ? `<span>あそぶ<small>ステージ${next.id}「${next.name}」</small></span>` : '<span>あそぶ<small>レベルを えらんで スタート</small></span>';
-  $('goBtn').onclick = () => (lvKey ? start(next.id) : askLevel());
+  const add = stepsOf(next)[stepNow(next)].add.filter((w) => heartsOf(w) < HEART_OK), due = lvKey ? dueWords() : [], stop = lvKey && tomorrow(next, stepNow(next));
+  $('osaBtn').hidden = !due.length;
+  $('osaBtn').innerHTML = `<span class="who">${due.map((w) => `<span>${mon(w)}</span>`).join('')}</span><span><b>${J('今日の', 'きょうの ')}おさらい</b>${due.map((w) => WORDS[w].en).join('・')} が ${J('会', 'あ')}いたがってるよ<small>2${J('分', 'ふん')}くらい。 たまごも はやく うまれる</small></span>`;
+  $('osaBtn').onclick = () => osarai(due);
+  $('goBtn').innerHTML = stop ? `<span>まとめバトル<small>${add.map((w) => WORDS[w].en).join(' と ')} には あした ${J('会', 'あ')}えるよ</small></span>` : lvKey ? `<span>あそぶ<small>ステージ${next.id}「${next.name}」${add.length ? `<br>${add.map((w) => WORDS[w].en).join(' と ')} と なかよしに なろう` : ''}</small></span>` : '<span>あそぶ<small>レベルを えらんで スタート</small></span>';
+  $('goBtn').onclick = () => (stop ? matome() : lvKey ? start(next.id) : askLevel());
   $('levels').innerHTML = Object.entries(LEVELS).map(([k, v]) => `<button data-level="${k}" aria-pressed="${k === lvKey}"><i>${v.icon}</i><b>${v.name}</b></button>`).join('') + `<p>${lvKey ? L.note : 'どのレベルで あそぶ？'}</p>`;
   $('levels').querySelectorAll('[data-level]').forEach((b) => { b.onclick = () => { setLevel(b.dataset.level); Snd.unlock(); Snd.fx('tap'); home(); }; });
   const m = mission();
@@ -90,7 +132,7 @@ function home() {
     const right = !ok ? '🔒' : s.endless ? (r.best ? `<small>ベスト</small>${r.best.toLocaleString()}` : '')
       : `${'⭐'.repeat(r.stars || 0)}${r.best ? `<small>${r.best.toLocaleString()}</small>` : ''}`;
     return `<button class="stage${ok ? '' : ' lock'}${ok && s.endless ? ' dark' : ''}" style="--c:${s.sky}" data-stage="${s.id}" ${ok ? '' : 'disabled'}>
-      <span class="no">${s.id}</span><span><strong>${s.name}</strong><em>${s.endless ? '全部の疑問詞。どこまで行ける？' : s.words.map((w) => WORDS[w].en).join(', ')}</em></span><span class="st">${right}</span></button>`;
+      <span class="no">${s.id}</span><span><strong>${s.name}</strong><em>${s.endless ? '全部の疑問詞。どこまで行ける？' : s.words.map((w) => WORDS[w].en).join(', ')}</em>${ok && stepsOf(s).length > 1 ? `<span class="pips" aria-label="ステップ">${stepsOf(s).map((x, i) => `<i class="${r.clear || i < (r.step || 0) ? 'on' : ''}"></i>`).join('')}</span>` : ''}</span><span class="st">${right}</span></button>`;
   }).join('');
   document.querySelectorAll('[data-stage]').forEach((b) => { b.onclick = () => start(+b.dataset.stage); });
   const own = Object.keys(WORDS).reduce((n, w) => n + (ws(w).seen ? 1 : 0) + (save.colors[w] || []).length, 0);
@@ -115,7 +157,7 @@ function zukan() {
     if (!s.seen) c.innerHTML = `<div class="pic">${buddy(w)}</div><b>？？？</b><p>${(L.stages.find((x) => x.words.includes(w)) ? '' : '「ふつう」の ')}ステージ${(L.stages.find((x) => x.words.includes(w)) || STAGES.find((x) => x.words.includes(w))).id}で ${J('会', 'あ')}えるよ</p>`;
     else {
       const next = s.ok < 15 ? `あと${15 - s.ok}回で かんむり` : s.ok < 50 ? `あと${50 - s.ok}回で つばさ` : '最高レベル！';
-      c.innerHTML = `<div class="pic">${mon(w)}</div><b>${W.en}</b><p>${W.ja}<br>${next}</p><div class="dots">${COLORS.map((k, i) => `<button aria-label="${k.name}" aria-pressed="${(save.equip[w] || 0) === i}" ${cols.includes(i) ? '' : 'disabled'}><i style="--d:${i ? k.c : W.c}"></i></button>`).join('')}</div>`;
+      c.innerHTML = `<div class="pic">${mon(w)}</div><b>${W.en}</b>${heartRow(heartsOf(w))}<p>${W.ja}<br>${next}</p><div class="dots">${COLORS.map((k, i) => `<button aria-label="${k.name}" aria-pressed="${(save.equip[w] || 0) === i}" ${cols.includes(i) ? '' : 'disabled'}><i style="--d:${i ? k.c : W.c}"></i></button>`).join('')}</div>`;
       c.querySelector('.pic').onclick = () => Snd.say(W.en + '?');
       c.querySelectorAll('.dots button').forEach((b, i) => { b.onclick = () => { save.equip[w] = i; persist(); zukan(); }; });
     }
@@ -148,18 +190,43 @@ const POWERS = {
 };
 /* ダメージのない「はじめて」では、守るパワーを出さない */
 const powerKeys = () => Object.keys(POWERS).filter((k) => (L.wait ? ['fever', 'score', 'egg', 'gold'].includes(k) : k !== 'gold' || L.kana));
-function start(id) {
+function start(id, step, weak, direct) {
   const st = L.stages.find((s) => s.id === id);
   if (!st || !isOpen(st)) return home();
+  const n = step === undefined ? stepNow(st) : step, S1 = stepsOf(st)[n];
+  if (st.endless) return play(st, { kind: 'step', step: 0, words: st.words, focus: [], own: [], waves: L.waves });
+  if (!direct && tomorrow(st, n)) {
+    modal(`<h2>つづきは また${J('明日', ' あした')}！</h2><p>${J('今日', 'きょう')}は もう ${DAY_NEW}つ おぼえたよ。<br>${S1.add.map((w) => WORDS[w].en).join('・')} には あした ${J('会', 'あ')}えるよ</p><button class="big" id="matome">まとめバトルで あそぶ</button><button class="sub" id="toHome">ホーム</button>`);
+    $('matome').onclick = matome; $('toHome').onclick = home; return;
+  }
+  // なかよし れんしゅう：♥が たりない疑問詞を 多めに、1ウェーブだけ。ハートは へらない
+  if (weak) { const words = withGuests(st, S1.words); return play(st, { kind: 'drill', step: n, own: S1.words, words, focus: weak, waves: 1, deck: [...weak.flatMap((w) => Array(weak.length > 1 ? 4 : 6).fill(w)), ...shuffle(words.filter((w) => !weak.includes(w))).slice(0, 3)], soft: true }); }
+  play(st, { kind: 'step', step: n, own: S1.words, words: withGuests(st, S1.words), focus: S1.add, waves: L.waves });
+}
+/** まとめバトル：これまでに会った なかまから、♥の少ない4つで いつもの流れ */
+function matome() {
+  const own = byOrder(shuffle([...new Set(L.stages.flatMap((s) => s.words))].filter((w) => ws(w).seen)).sort((a, b) => heartsOf(a) - heartsOf(b)).slice(0, 4)), sc = L.stages[L.stages.length - 1];
+  play({ id: 0, name: 'まとめバトル', words: own, sky: sc.sky, hill: sc.hill, far: sc.far }, { kind: 'mix', step: 0, own, words: own, focus: [], waves: L.waves });
+}
+/** きょうの おさらい：ひさしぶりの疑問詞だけが出る。ボタンには ほかの なかまも ならぶ */
+function osarai(due) {
+  const here = L.stages.flatMap((s) => s.words), rest = shuffle([...new Set(here)].filter((w) => ws(w).seen && !due.includes(w)));
+  const words = byOrder([...due, ...rest.slice(0, Math.max(0, Math.min(4, Math.max(3, due.length + 1)) - due.length))]);
+  const sc = STAGES[1];
+  play({ id: 0, name: J('今日のおさらい', 'きょうの おさらい'), words, sky: sc.sky, hill: sc.hill, far: sc.far }, { kind: 'osarai', step: 0, own: due, words, ask: due, focus: [], waves: 1, deck: due.flatMap((w) => Array(due.length > 1 ? 4 : 6).fill(w)), soft: true });
+}
+function play(st, R) {
   Snd.unlock(); Snd.fx('tap'); closeModal();
-  const fresh = (st.endless ? [] : st.words).filter((w) => !ws(w).seen);
+  const fresh = (st.endless ? [] : R.words).filter((w) => !ws(w).seen);
+  const met = fresh.filter((w) => R.focus.includes(w)).length;
   const go = () => {
-    G = { st, wave: 0, hearts: 3, maxHearts: 3, score: 0, combo: 0, maxCombo: 0, fever: 0, feverT: 0, foes: [], queue: 0, gap: 0, paused: true, bombs: 0, shield: 0, lock: 0,
-      mods: { slow: 1, fever: 1, score: 1, egg: 1, gold: 0 }, help: new Set(), adapt: 1, words: st.words, ok: 0, ng: 0, hurt: 0, missed: new Map(), used: [], boss: null, t0: Date.now(), okBefore: Object.fromEntries(st.words.map((w) => [w, ws(w).ok])), newEggs: 0, bossN: 0 };
+    if (met) { if (save.nday !== dayNo()) { save.nday = dayNo(); save.nnew = 0; } save.nnew += met; persist(); }
+    G = { st, run: R, soft: !!R.soft, back: (R.deck ? shuffle(R.deck) : fresh.filter((w) => R.focus.includes(w)).flatMap((w) => [w, w])).map((w) => ({ w, n: 0 })), count: 0, tally: {}, newly: fresh, hb: Object.fromEntries(R.words.map((w) => [w, heartsOf(w)])), wave: 0, hearts: 3, maxHearts: 3, score: 0, combo: 0, maxCombo: 0, fever: 0, feverT: 0, foes: [], queue: 0, gap: 0, paused: true, bombs: 0, shield: 0, lock: 0,
+      mods: { slow: 1, fever: 1, score: 1, egg: 1, gold: 0 }, help: new Set(), adapt: 1, words: R.words, ok: 0, ng: 0, hurt: 0, missed: new Map(), used: [], boss: null, t0: Date.now(), okBefore: Object.fromEntries(R.words.map((w) => [w, ws(w).ok])), newEggs: 0, bossN: 0 };
     show('play'); setStrip(''); $('foes').innerHTML = ''; $('boss').hidden = true;
     $('scene').innerHTML = scene(st); $('field').style.setProperty('--sky', st.sky);
     fit(); hud(); Snd.tempo(1); Snd.music(true);
-    Snd.preload(L.bank.filter((q) => st.words.includes(q.w)).flatMap((q) => [q.q, q.a]).slice(0, 130));
+    Snd.preload(L.bank.filter((q) => R.words.includes(q.w)).flatMap((q) => [q.q, q.a]).slice(0, 130));
     nextWave();
     cancelAnimationFrame(raf); last = performance.now(); raf = requestAnimationFrame(loop);
   };
@@ -168,7 +235,7 @@ function start(id) {
 /** はじめて会う疑問詞の紹介（意味と例文） */
 function intro(list, i, done) {
   const w = list[i], W = WORDS[w], q = L.bank.find((x) => x.w === w);
-  ws(w).seen = true; persist();
+  ws(w).seen = true; if (!ws(w).due) { ws(w).due = dayNo() + 1; ws(w).box = 0; } persist();
   modal(`<p>${J('新', 'あたら')}しい なかま ${i + 1} / ${list.length}</p><div class="pic">${buddy(w)}</div><b>${W.en}</b><div class="mean">${W.ja}</div>
     ${L.kana ? `<div class="ex">${half(q)}<br>${q.e} ${q.aj}</div><p>${mark(q)}<br>${q.a}</p>` : `<div class="ex">${mark(q)}<br>${q.e} ${q.a}</div><p>${q.ja}</p>`}<div class="row"><button class="sub" id="hear">🔊 もう1${J('回', 'かい')}</button><button class="big" id="ok">${i + 1 < list.length ? 'つぎへ' : 'スタート'}</button></div><button class="back-link" id="introBack">← もどる</button>`, 'intro');
   $('sheet').style.setProperty('--c', W.c);
@@ -198,7 +265,7 @@ window.addEventListener('resize', fit);
 if (window.ResizeObserver) new ResizeObserver(fit).observe($('field'));
 
 function hud() {
-  $('hearts').innerHTML = L.wait ? `<small>${G.boss ? (G.boss.review ? 'おさらい' : 'モヤキングを たおそう') : `のこり ${G.queue + G.foes.length}`}</small>` : Array.from({ length: G.maxHearts }, (_, i) => `<span class="${i < G.hearts ? '' : 'off'}">❤️</span>`).join('') + '🛡️'.repeat(G.shield);
+  $('hearts').innerHTML = L.wait || G.soft ? `<small>${G.boss ? (G.boss.review ? 'おさらい' : 'モヤキングを たおそう') : `のこり ${G.queue + G.foes.length}`}</small>` : Array.from({ length: G.maxHearts }, (_, i) => `<span class="${i < G.hearts ? '' : 'off'}">❤️</span>`).join('') + '🛡️'.repeat(G.shield);
   $('score').textContent = Math.round(G.score).toLocaleString();
   $('bombBtn').hidden = !G.bombs || !!G.boss; $('bombBtn').textContent = '💣' + (G.bombs > 1 ? '×' + G.bombs : '');
   $('feverBar').style.transform = `scaleX(${G.feverT > 0 ? G.feverT / 7 : Math.min(1, G.fever)})`;
@@ -212,20 +279,21 @@ function shout(t) { $('combo').textContent = t; again($('combo'), 'on'); }
 
 function nextWave() {
   G.wave++; G.boss = null; $('boss').hidden = true;
-  const inSet = (G.wave - 1) % (L.waves + 1);
+  const inSet = (G.wave - 1) % (G.run.waves + 1);
   if (G.st.endless) {
     // 6つずつ。にがてなものを入れやすくする
     const rate = (w) => (ws(w).ng + 1) / (ws(w).ok + ws(w).ng + 4) + Math.random() * .45;
-    if (inSet < L.waves) G.words = Object.keys(WORDS).map((w) => [w, rate(w)]).sort((a, b) => b[1] - a[1]).slice(0, 6).map((x) => x[0]).sort((a, b) => Object.keys(WORDS).indexOf(a) - Object.keys(WORDS).indexOf(b));
+    if (inSet < G.run.waves) G.words = Object.keys(WORDS).map((w) => [w, rate(w)]).sort((a, b) => b[1] - a[1]).slice(0, 6).map((x) => x[0]).sort((a, b) => Object.keys(WORDS).indexOf(a) - Object.keys(WORDS).indexOf(b));
     G.words.forEach((w) => { ws(w).seen = true; });
   }
   pad();
-  if (inSet === L.waves) return bossStart();
-  G.queue = L.kana ? 4 + G.wave : 5 + Math.min(G.wave, 8) * 2; G.gap = 0;
+  if (inSet === G.run.waves) return bossStart();
+  G.queue = (G.run.deck && G.run.deck.length) || (L.kana ? 4 + G.wave : 5 + Math.min(G.wave, 8) * 2); G.gap = 0;
   G.golden = shuffle(Array.from({ length: G.queue }, (_, i) => i + 1)).slice(0, (Math.random() < .55 ? 1 : 0) + G.mods.gold);
-  G.tutorial = G.st.id === 1 && !save.intro && G.wave === 1 ? 3 : 0;
+  // はじめて会った疑問詞は、2まい ゆびさしで いっしょに答えてから ひとりで
+  G.tutorial = G.wave === 1 && G.run.kind === 'step' ? G.back.length : 0;
   G.paused = false;
-  banner(G.st.endless ? `ウェーブ ${G.wave}` : `ウェーブ ${G.wave} / ${L.waves}`);
+  banner(G.run.kind === 'osarai' ? 'おさらい スタート！' : G.run.kind === 'drill' ? 'なかよし れんしゅう！' : G.st.endless ? `ウェーブ ${G.wave}` : `ウェーブ ${G.wave} / ${G.run.waves}`);
   if (!G.tutorial) setStrip(L.kana ? '<small>カードに あう モンスターを タップ！<br>カードを おすと、もう1かい きけるよ</small>' : '<small>カードの答えに合う 疑問詞をタップ！ 同じなかまは まとめて はらえるよ</small>');
   hud();
 }
@@ -246,6 +314,8 @@ const btn = (w) => $('pad').querySelector(`[data-w=${w}]`);
 /** にがて・出番の少ない疑問詞を多めに、同じ問題は続けて出さない */
 function pick(words, avoid = []) {
   const wt = words.map((w) => { const s = ws(w); return 1 + 2.5 * (s.ng / (s.ok + s.ng + 4)) + (s.ok < 10 ? .5 : 0); });
+  // いま おぼえている疑問詞は、全体の半分近くに
+  if (G && G.run.focus.length) { const F = G.run.focus, base = words.reduce((a, w, i) => a + (F.includes(w) ? 0 : wt[i]), 0), hit = words.filter((w) => F.includes(w)).length; if (base && hit) words.forEach((w, i) => { if (F.includes(w)) wt[i] = Math.max(wt[i], base * .85 / hit); }); }
   let r = Math.random() * wt.reduce((a, b) => a + b, 0), w = words[0];
   for (let i = 0; i < words.length; i++) { r -= wt[i]; if (r <= 0) { w = words[i]; break; } }
   let pool = L.bank.filter((q) => q.w === w && (!q.hard || G.st.id >= 3) && !avoid.includes(q.id));
@@ -257,13 +327,16 @@ function pick(words, avoid = []) {
   save.recent = [...save.recent.filter((i) => i !== q.id), q.id].slice(-60);
   return q;
 }
+const asks = () => G.run.ask || G.words;
 function spawn() {
   const laneTop = Array.from({ length: G.lanes }, (_, l) => Math.min(1e4, ...G.foes.filter((f) => f.lane === l).map((f) => f.y)));
   const free = laneTop.map((y, l) => [y, l]).filter(([y]) => y > 14);
   if (!free.length) return false;
   const lane = shuffle(free).sort((a, b) => b[0] - a[0])[0][1];
   const on = [...new Set(G.foes.map((f) => f.q.w))];
-  const q = pick(on.length && Math.random() < .35 ? [on[rnd(on.length)]] : G.words, G.foes.map((f) => f.q.id));
+  // まちがえた疑問詞は、2まい あとと 5まい あとに べつの問題で また出る
+  const bi = G.back.findIndex((b) => b.n <= G.count && asks().includes(b.w)), back = bi >= 0 ? G.back.splice(bi, 1)[0].w : null; G.count++;
+  const q = pick(back ? [back] : on.length && Math.random() < .35 ? [on[rnd(on.length)]] : asks(), G.foes.map((f) => f.q.id));
   const n = G.queue--;
   const kind = G.golden.includes(n) ? 'gold' : G.hearts < 3 && Math.random() < .07 ? 'heart' : 'normal';
   const node = el('foe ' + kind, `${fog(kind)}<div class="card">${face(q)}</div>`);
@@ -311,12 +384,17 @@ function loop(now) {
   if (G && !G.paused && !G.queue && !G.foes.length) waveEnd();
 }
 /* ── 答える ── */
+function addEgg(n) { save.egg += n; while (save.egg >= EGG_NEED) { save.egg -= EGG_NEED; save.eggs++; G.newEggs++; shout('たまごゲット！🥚'); } }
 function record(q, ok) {
-  const s = ws(q.w);
+  const s = ws(q.w), t = (G.tally[q.w] = G.tally[q.w] || { ok: 0, ng: 0 });
+  s.rec = [...(s.rec || []), ok ? 1 : 0].slice(-10); t[ok ? 'ok' : 'ng']++;
+  if (!ok && !G.boss) G.back.unshift({ w: q.w, n: G.count + 2 }, { w: q.w, n: G.count + 5 });
   if (ok) {
+    // その日に3回合ったら「答えられた日」を1日ふやす
+    if (s.day !== dayNo()) { s.day = dayNo(); s.dn = 0; }
+    if (++s.dn === 3) s.days = (s.days || 0) + 1;
     s.ok++; G.ok++; G.adapt = Math.max(.82, G.adapt - .008);
-    save.egg += G.mods.egg;
-    while (save.egg >= EGG_NEED) { save.egg -= EGG_NEED; save.eggs++; G.newEggs++; shout('たまごゲット！🥚'); }
+    addEgg(G.mods.egg);
     const m = mission();
     if (m.w === q.w && m.n < MISSION_NEED && ++m.n === MISSION_NEED) { save.eggs++; G.newEggs++; shout('ミッションクリア！🥚'); }
   } else {
@@ -381,7 +459,7 @@ function reach(f) {
   damage();
 }
 function damage() {
-  if (L.wait) return;
+  if (L.wait || G.soft) return;
   again($('field'), 'shake'); Snd.fx('hurt');
   if (G.shield) { G.shield--; shout('バリア！'); hud(); return; }
   G.hearts--; G.hurt++; hud();
@@ -395,7 +473,7 @@ $('bombBtn').onclick = () => {
 };
 function waveEnd() {
   G.paused = true; Snd.fx('pow'); const g = G;
-  setTimeout(() => { if (G === g) choosePower(); }, 900);
+  setTimeout(() => { if (G === g) { if (g.soft) finish(true); else choosePower(); } }, 900);
 }
 function choosePower() {
   const keys = shuffle(powerKeys().filter((k) => !(k === 'heart' && G.hearts >= 5))).slice(0, 3);
@@ -420,7 +498,7 @@ function bossDraw(inner) {
 }
 function bossAsk() {
   const b = G.boss;
-  b.q = b.review ? b.list[b.n] : (b.redo.length && b.n % 3 === 2 ? b.redo.shift() : pick(G.words, G.used));
+  b.q = b.review ? b.list[b.n] : (b.redo.length && b.n % 3 === 2 ? b.redo.shift() : pick(asks(), G.used));
   G.used = [...G.used, b.q.id].slice(-6);
   b.type = !b.review && b.n % 2 ? 'listen' : 'fill'; b.n++; b.done = false; b.t = b.limit = { slow: 25, normal: 16, fast: 10 }[save.opt.speed] * (L.kana ? 2 : 1);
   const q = b.q, rest = q.q.slice(WORDS[q.w].en.length);
@@ -497,18 +575,36 @@ function bossDown() {
 function report() {
   if (G.sent || !G.ok || G.ok + G.ng < 3) return;
   G.sent = true;
-  xp('reportGame', { score: G.ok * 10, correct: G.ok, total: G.ok + G.ng, maxCombo: G.maxCombo, grade: (L === LEVELS.normal ? 'stage' : lvKey + '-') + G.st.id, durationSeconds: Math.round((Date.now() - G.t0) / 1000) });
+  xp('reportGame', { score: G.ok * 10, correct: G.ok, total: G.ok + G.ng, maxCombo: G.maxCombo, grade: (!G.st.id ? (G.run.kind === 'mix' ? 'mix' : 'review') : (L === LEVELS.normal ? 'stage' : lvKey + '-') + G.st.id), durationSeconds: Math.round((Date.now() - G.t0) / 1000) });
 }
 /** 星の数：はじめて は まちがいの数、ほかは うけたダメージ */
 const starsNow = () => { const n = L.wait ? Math.ceil(G.ng / 3) : G.hurt; return n === 0 ? 3 : n <= 2 ? 2 : 1; };
 function finish(win) {
   G.paused = true; Snd.music(false); Snd.stop(); Snd.fx(win ? 'win' : 'lose');
-  const s = G.st, P = prog(), r = (P[s.id] = P[s.id] || {}), before = r.best || 0;
-  G.score = Math.round(G.score); r.best = Math.max(before, G.score);
-  if (win) { r.clear = true; r.stars = Math.max(r.stars || 0, starsNow()); }
-  G.win = win; G.best = G.score > before; G.canNext = win && s.id < L.stages.length;
+  const s = G.st, R = G.run, P = prog(), n = s.id ? stepsOf(s).length : 1;
+  G.score = Math.round(G.score); G.win = win; G.best = false; G.weak = []; G.next = null;
+  if (R.kind === 'osarai') {
+    // よく答えられたら つぎは もっと あとに、まちがいが多ければ あした また会う
+    R.own.forEach((w) => { const t = G.tally[w] || { ok: 0, ng: 1 }, x = ws(w); x.box = t.ok / (t.ok + t.ng) >= .75 ? Math.min(GAP.length - 1, (x.box || 0) + 1) : 0; x.due = dayNo() + GAP[x.box]; });
+    addEgg(8);
+  } else if (R.kind !== 'mix') {
+    const r = (P[s.id] = P[s.id] || {}), last = R.step === n - 1;
+    if (R.kind === 'step') { G.best = G.score > (r.best || 0); r.best = Math.max(r.best || 0, G.score); if (win && last) r.stars = Math.max(r.stars || 0, starsNow()); }
+    if (win && s.endless) r.clear = true;
+    else if (win) {
+      G.weak = R.own.filter((w) => heartsOf(w) < HEART_OK);
+      if (R.kind === 'drill') r.tries = (r.tries || 0) + 1;
+      const was = r.clear || (r.step || 0) > R.step;
+      // ♥3つで つぎへ。れんしゅうを3回しても とどかないときは先へ進め、あしたの おさらいで また会う
+      if (!was && (!G.weak.length || r.tries >= TRY_MAX)) {
+        G.mercy = G.weak.length > 0; G.weak.forEach((w) => { ws(w).box = 0; ws(w).due = dayNo() + 1; });
+        r.step = R.step + 1; r.tries = 0; G.passed = true; if (last) r.clear = true;
+      }
+      if (r.clear || (r.step || 0) > R.step) G.next = !last ? [s.id, R.step + 1] : s.id < L.stages.length ? [s.id + 1] : null;
+    }
+  }
   // 最後のステージまで来たら次のレベルへ、むずかしそうなら やさしいレベルへ さそう
-  G.upTo = win && s.id === L.stages.length ? L.next : null; G.downTo = !win && !s.endless ? L.prev : null;
+  G.upTo = win && s.id === L.stages.length && (s.endless || (P[s.id] || {}).clear) ? L.next : null; G.downTo = !win && !s.endless ? L.prev : null;
   report(); persist();
   G.ups = Object.keys(G.okBefore).filter((w) => lvOf(ws(w).ok) > lvOf(G.okBefore[w]));
   if (save.eggs > 0) hatch(0); else result();
@@ -529,22 +625,31 @@ function hatch(n) {
   $('ok').onclick = () => { Snd.fx('tap'); if (save.eggs > 0) hatch(0); else result(); };
 }
 function result() {
-  const s = G.st, r = prog()[s.id], miss = [...G.missed.values()], left = Math.ceil(EGG_NEED - save.egg), total = G.ok + G.ng;
-  modal(`<h2>${G.win ? `${s.name} クリア！` : s.endless ? `ウェーブ ${G.wave} まで 行けた！` : 'おしい！ もうすこし！'}</h2>
-    ${G.win ? `<div class="stars">${[1, 2, 3].map((i) => `<span class="${i <= starsNow() ? '' : 'off'}">⭐</span>`).join('')}</div>` : ''}
-    <div class="sc">${G.score.toLocaleString()}</div>
-    <p>${G.best ? J('🎉 自己ベスト！', '🎉 ベスト こうしん！') : `ベスト ${r.best.toLocaleString()}`}　${J('正解', 'せいかい')} ${G.ok} / ${total}　${J('最高', 'さいこう')} ${G.maxCombo}コンボ</p>
+  const s = G.st, R = G.run, osa = R.kind === 'osarai', soft = !!R.soft, mix = R.kind === 'mix', r = prog()[s.id] || {}, miss = [...G.missed.values()], left = Math.ceil(EGG_NEED - save.egg), total = G.ok + G.ng;
+  const again1 = `もう1${J('回', 'かい')}`, hold = G.win && s.id && !G.next && G.weak.length;
+  const nx = G.next && L.stages.find((x) => x.id === G.next[0]), add = nx ? stepsOf(nx)[G.next[1] === undefined ? stepNow(nx) : G.next[1]].add : [], stop = nx && tomorrow(nx, G.next[1] === undefined ? stepNow(nx) : G.next[1]);
+  const days = (w) => { const d = ws(w).due - dayNo(); return d === 1 ? J('明日', 'あした') : J(`${d}日後`, d === 3 ? '3か あと' : `${d}にち あと`); };
+  const title = osa ? 'おさらい できた！' : hold ? 'あと すこしで なかよし！' : G.mercy ? 'さいごまで がんばったね！' : R.kind === 'drill' ? 'なかよしに なったよ！' : G.win ? `${s.name} ${nx && nx.id === s.id ? `${R.step + 1} / ${stepsOf(s).length} ` : ''}クリア！` : s.endless ? `ウェーブ ${G.wave} まで 行けた！` : 'おしい！ もうすこし！';
+  const pals = s.endless ? [] : R.own;
+  modal(`<h2>${title}</h2>
+    ${G.win && !soft ? `<div class="stars">${[1, 2, 3].map((i) => `<span class="${i <= starsNow() ? '' : 'off'}">⭐</span>`).join('')}</div>` : ''}
+    ${soft ? '' : `<div class="sc">${G.score.toLocaleString()}</div>`}
+    <p>${soft || mix ? '' : (G.best ? J('🎉 自己ベスト！', '🎉 ベスト こうしん！') : `ベスト ${(r.best || 0).toLocaleString()}`) + '　'}${J('正解', 'せいかい')} ${G.ok} / ${total}　${J('最高', 'さいこう')} ${G.maxCombo}コンボ</p>
+    ${pals.length ? `<div class="pals${pals.length > 3 ? ' many' : ''}">${pals.map((w) => { const h = heartsOf(w); return `<div class="${h > (G.hb[w] || 0) ? 'grow' : ''}"><span>${mon(w)}</span><b style="--c:${WORDS[w].c}">${WORDS[w].en}</b>${heartRow(h)}${osa ? `<small>つぎは<br>${days(w)}</small>` : ''}</div>`; }).join('')}</div>` : ''}
+    ${hold ? '<p>♥が 3つに なると つぎへ すすめるよ</p>' : G.mercy ? `<p>${G.weak.map((w) => WORDS[w].en).join('・')} は、あしたの おさらいで また 会おう</p>` : stop ? `<p>${J('今日', 'きょう')}の あたらしい なかまは ここまで。<br>${add.map((w) => WORDS[w].en).join('・')} には あした ${J('会', 'あ')}えるよ</p>` : ''}
     ${G.ups.map((w) => `<div class="up">${WORDS[w].en} が レベル${lvOf(ws(w).ok)}に ${J('育', 'そだ')}った！</div>`).join('')}
-    ${G.canNext ? '<button class="big" id="next">つぎのステージへ</button>' : G.upTo ? `<button class="big" id="lvup">${LEVELS[G.upTo].icon}「${LEVELS[G.upTo].name}」に ちょうせん！</button>` : `<button class="big" id="retry">もう1${J('回', 'かい')}！</button>`}
+    ${osa ? '<button class="big" id="toHome">ホームへ</button>' : hold ? `<button class="big" id="drill">なかよし れんしゅう<small>${G.weak.map((w) => WORDS[w].en).join('・')} を 1${J('回', 'かい')}だけ</small></button>` : mix && G.win ? '<button class="big" id="toHome">ホームへ</button>' : stop ? '<button class="big" id="matome">まとめバトルで あそぶ</button>' : nx ? `<button class="big" id="next">つぎへ${add.length ? `<small>${J('新', 'あたら')}しい なかま ${add.map((w) => WORDS[w].en).join('・')}</small>` : `<small>${nx.name}</small>`}</button>` : G.upTo ? `<button class="big" id="lvup">${LEVELS[G.upTo].icon}「${LEVELS[G.upTo].name}」に ちょうせん！</button>` : `<button class="big" id="retry">${again1}！</button>`}
     ${G.downTo ? `<button class="sub" id="lvdown">${LEVELS[G.downTo].icon}「${LEVELS[G.downTo].name}」レベルで れんしゅう</button>` : ''}
     ${miss.length ? `<button class="sub" id="review">まちがえた ${miss.length}${J('問を', 'もんを')} おさらい</button>` : ''}
     <p style="margin-top:10px">🥚 あと ${Math.max(1, left)}${J('回 正解', 'かい せいかい')}で つぎの たまご</p>
     ${miss.length ? `<ul class="miss">${miss.map((q) => `<li><span>${mark(q)}<br>${q.e} ${q.a}<small>${q.ja}</small></span><button data-say="${q.id}" aria-label="聞く">🔊</button></li>`).join('')}</ul>` : ''}
-    <div class="row">${G.canNext || G.upTo ? `<button class="sub" id="retry">もう1${J('回', 'かい')}</button>` : ''}<button class="sub" id="toHome">ホーム</button></div>`);
+    ${osa || (mix && G.win) ? '' : `<div class="row">${hold || nx || G.upTo ? `<button class="sub" id="retry">${again1}</button>` : ''}<button class="sub" id="toHome">ホーム</button></div>`}`);
   $('sheet').querySelectorAll('[data-say]').forEach((b) => { const q = ALL_Q.get(+b.dataset.say); b.onclick = () => Snd.say(q.q, q.a); });
   [['lvup', G.upTo], ['lvdown', G.downTo]].forEach(([id, k]) => { if ($(id)) $(id).onclick = () => { setLevel(k); home(); start(1); }; });
-  if ($('next')) $('next').onclick = () => start(s.id + 1);
-  $('retry').onclick = () => start(s.id);
+  if ($('next')) $('next').onclick = () => start(...G.next);
+  if ($('drill')) $('drill').onclick = () => start(s.id, R.step, G.weak);
+  if ($('matome')) $('matome').onclick = matome;
+  if ($('retry')) $('retry').onclick = () => (mix ? matome() : start(s.id, R.step));
   $('toHome').onclick = home;
   if ($('review')) $('review').onclick = () => review(miss);
 }
@@ -552,15 +657,16 @@ function review(list) {
   closeModal(); G.foes = []; $('foes').innerHTML = ''; G.hearts = Math.max(1, G.hearts); G.lock = 0; $('pad').classList.remove('lock');
   // 紛らわしい語も並ぶよう、ボタンは6つまで
   const need = [...new Set(list.map((q) => q.w))];
-  G.words = [...need, ...shuffle(G.st.words.filter((w) => !need.includes(w)))].slice(0, Math.max(need.length, G.st.words.length > 6 ? 6 : G.st.words.length)).slice(0, 6)
+  G.words = [...need, ...shuffle((G.st.endless ? G.st.words : G.run.words).filter((w) => !need.includes(w)))].slice(0, Math.max(need.length, G.st.endless ? 6 : G.run.words.length)).slice(0, 6)
     .sort((a, b) => Object.keys(WORDS).indexOf(a) - Object.keys(WORDS).indexOf(b));
   G.boss = { review: true, list: list.filter((q) => G.words.includes(q.w)), n: 0 }; G.paused = false; G.feverT = 0;
   $('boss').hidden = false; setStrip(J('<small>時間は 気にしなくて だいじょうぶ</small>', '<small>ゆっくりで だいじょうぶ</small>')); hud(); bossAsk();
 }
 function reviewDone() {
   G.boss.wait = true; G.paused = true; persist(); Snd.fx('win');
-  modal('<h2>おさらい できた！</h2><p>もう1かい ちょうせんして、スコアを のばそう</p><button class="big" id="retry">もう1かい！</button><button class="sub" id="toHome">ホーム</button>');
-  const id = G.st.id; $('retry').onclick = () => start(id); $('toHome').onclick = home;
+  const id = G.st.id, R = G.run, weak = R.own.filter((w) => heartsOf(w) < HEART_OK), hold = id && !G.next && G.win && weak.length;
+  modal(`<h2>おさらい できた！</h2><p>まちがえた問題も 答えられたね</p>${hold ? '<button class="big" id="drill">なかよし れんしゅう</button>' : id && G.next ? '<button class="big" id="next">つぎへ</button>' : id && G.next === null ? '<button class="big" id="retry">もう1かい！</button>' : ''}<button class="sub" id="toHome">ホーム</button>`);
+  if ($('drill')) $('drill').onclick = () => start(id, R.step, weak); if ($('next')) $('next').onclick = () => start(...G.next); if ($('retry')) $('retry').onclick = () => start(id, R.step); $('toHome').onclick = home;
 }
 
 /* ───────── ひとやすみ ───────── */
@@ -613,6 +719,6 @@ applyOpt(); home();
   if (s) {
     if (!isOpen(s)) { prog()[s.id - 1] = { ...(prog()[s.id - 1] || {}), clear: true }; }
     modal(`<h2>ステージ${s.id}「${s.name}」</h2><p>${s.endless ? '全部の疑問詞' : s.words.map((w) => WORDS[w].en).join(', ')}</p><button class="big" id="ok">スタート</button><button class="sub" id="toHome">ホーム</button>`);
-    $('ok').onclick = () => start(s.id); $('toHome').onclick = home;
+    $('ok').onclick = () => start(s.id, params.get('step') ? Math.min(stepsOf(s).length, Math.max(1, +params.get('step') || 1)) - 1 : undefined, null, true); $('toHome').onclick = home;
   }
 }

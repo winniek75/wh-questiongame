@@ -54,6 +54,15 @@ h1{font:400 clamp(38px,11.5vw,64px)/1.1 var(--pop);color:var(--sun);-webkit-text
 .pick{display:flex;align-items:center;gap:14px;width:100%;min-height:76px;margin-top:12px;padding:8px 14px;text-align:left;font-size:14px;line-height:1.5;border:3px solid var(--ink);border-radius:18px;background:var(--mint)}
 .pick i{font-size:36px}.pick b{display:block;font:400 20px/1.3 var(--pop)}
 
+/* なかよし（♥）と きょうの おさらい */
+.hs{display:block;font:700 17px/1.3 var(--ja);letter-spacing:1px;white-space:nowrap}.hs s{text-decoration:none;color:#e8335c}.hs s.off{color:#d3cddc}
+.sheet h2,.osa{word-break:auto-phrase;word-break:keep-all;overflow-wrap:anywhere}
+.osa{display:flex;align-items:center;gap:12px;width:100%;margin-top:12px;padding:10px 14px;text-align:left;font-size:15px;line-height:1.45;background:#ffe3ec;border:4px solid var(--ink);border-radius:24px;box-shadow:0 5px 0 var(--ink)}
+.osa b{display:block;font:400 20px/1.3 var(--pop)}.osa small{display:block;font-size:13px}.osa .who{display:flex;flex:none;width:34%}.osa .who span{flex:1;margin-right:-10px}
+.pips{display:flex;gap:5px;margin-top:4px}.pips i{width:22px;height:9px;border:2.5px solid var(--ink);border-radius:6px;background:#fff}.pips i.on{background:var(--ink)}
+.pals{display:flex;justify-content:center;gap:8px;margin:10px 0}.pals>div{flex:0 1 100px;min-width:0}.pals.many{flex-wrap:wrap}.pals.many>div{flex-basis:88px}.pals .hs{font-size:clamp(13px,3.9vw,17px);letter-spacing:0}.pals span{display:block;width:min(62px,80%);margin:0 auto}.pals b{display:block;font:700 18px/1.2 var(--en);color:var(--c)}.pals small{font-size:13px}.pals .grow .hs{animation:born .5s .3s both}.pals .grow span{animation:jump .5s .3s 2}
+.big small{display:block;font:700 14px/1.4 var(--ja)}
+
 /* ── 図鑑 ── */
 .bar{display:flex;align-items:center;min-height:56px}.zt{display:flex;align-items:baseline;gap:12px;margin-top:6px}.zt h2{font:400 24px var(--pop)}.zt span{font:600 18px var(--en)}
 .small{white-space:nowrap;min-height:44px;padding:0 14px;background:var(--ink);color:#fff;border-radius:12px}

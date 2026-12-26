@@ -108,6 +108,7 @@ function show(id) {
   window.scrollTo(0, 0);
 }
 function home() {
+  unhold();
   G = null; Snd.stop(); Snd.music(false); closeModal(); show('home');
   const seen = Object.keys(WORDS).filter((w) => ws(w).seen);
   $('cast').innerHTML = shuffle(seen.length >= 4 ? seen : ['what', 'who', 'where', 'when']).slice(0, 4).map((w) => `<span>${mon(w)}</span>`).join('');
@@ -193,6 +194,7 @@ const powerKeys = () => Object.keys(POWERS).filter((k) => (L.wait ? ['fever', 's
 function start(id, step, weak, direct) {
   const st = L.stages.find((s) => s.id === id);
   if (!st || !isOpen(st)) return home();
+  unhold();
   const n = step === undefined ? stepNow(st) : step, S1 = stepsOf(st)[n];
   if (st.endless) return play(st, { kind: 'step', step: 0, words: st.words, focus: [], own: [], waves: L.waves });
   if (!direct && tomorrow(st, n)) {
@@ -272,6 +274,12 @@ function hud() {
   $('feverTxt').textContent = G.feverT > 0 ? 'フィーバー！ スコア2ばい' : 'フィーバー';
   $('play').classList.toggle('isfever', G.feverT > 0);
 }
+/* まちがえたときの解説は 時間で消さない。「つぎへ」を おすまで ゲームを止めて、読みおわってから つづける */
+function hold(then) {
+  G.read = then || (() => {}); const g = G, t0 = performance.now(); $('nextQ').hidden = false; $('field').classList.add('hold');
+  $('nextQ').onclick = () => { if (G !== g || !G.read || performance.now() - t0 < 500) return; const f = G.read; unhold(); f(); };
+}
+function unhold() { if (G) G.read = null; $('nextQ').hidden = true; $('field').classList.remove('hold'); }
 function setStrip(html, ng, c) { const s = $('strip'); s.innerHTML = `<div>${html}</div>`; s.classList.toggle('ng', !!ng); if (c) s.style.setProperty('--c', c); }
 function again(node, cls) { node.classList.remove(cls); void node.offsetWidth; node.classList.add(cls); }
 function banner(t) { $('banner').textContent = t; again($('banner'), 'on'); }
@@ -364,7 +372,7 @@ function loop(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   raf = requestAnimationFrame(loop);
   drawFx(dt);
-  if (G.paused) return;
+  if (G.paused || G.read) return;
   if (G.lock > 0 && (G.lock -= dt) <= 0) $('pad').classList.remove('lock');
   if (G.boss) return bossTick(dt);
   if (G.feverT > 0) { G.feverT -= dt; if (G.feverT <= 0) { G.fever = 0; Snd.tempo(1); } hud(); }
@@ -406,7 +414,7 @@ function record(q, ok) {
 }
 const explain = (q) => (L.kana ? `「${q.aj}」は ${CLUES_EASY[q.w]} だから<br><b>${WORDS[q.w].en}（${WORDS[q.w].ja}）</b>` : `「${q.a}」は ${CLUES[q.w]} だから <b>${WORDS[q.w].en}</b><small>${q.ja}</small>`);
 function tap(w) {
-  if (!G || G.paused || G.lock > 0) return;
+  if (!G || G.paused || G.read || G.lock > 0) return;
   Snd.unlock();
   if (G.boss) return bossAnswer(w, w);
   const vis = G.foes.filter((f) => f.p > .04).sort((a, b) => b.p - a.p);
@@ -421,6 +429,7 @@ function tap(w) {
   setStrip(explain(f.q), 1, WORDS[f.q.w].c); tell(f.q.w);
   Snd.say(f.q.a);
   hud();
+  if (!L.wait) hold();
 }
 function tell(w) {
   const b = btn(w); if (!b) return;
@@ -456,17 +465,18 @@ function reach(f) {
   if (!f.missed) record(f.q, false); else G.missed.set(f.q.id, f.q);
   G.combo = 0; setStrip(explain(f.q), 1, WORDS[f.q.w].c); tell(f.q.w); Snd.say(f.q.q, f.q.a);
   G.foes.forEach((x) => { x.p = Math.max(0, x.p - .22); place(x); });
-  damage();
+  const dead = damage(); hold(dead ? () => finish(false) : null);
 }
+/** ハートが なくなったら true（終わるのは 解説を 読んでから） */
 function damage() {
-  if (L.wait || G.soft) return;
+  if (L.wait || G.soft) return false;
   again($('field'), 'shake'); Snd.fx('hurt');
-  if (G.shield) { G.shield--; shout('バリア！'); hud(); return; }
+  if (G.shield) { G.shield--; shout('バリア！'); hud(); return false; }
   G.hearts--; G.hurt++; hud();
-  if (G.hearts <= 0) { G.paused = true; const g = G; setTimeout(() => { if (G === g) finish(false); }, 1300); }
+  return G.hearts <= 0;
 }
 $('bombBtn').onclick = () => {
-  if (!G || G.paused || !G.bombs || !G.foes.length) return;
+  if (!G || G.paused || G.read || !G.bombs || !G.foes.length) return;
   G.bombs--; Snd.fx('boom'); shout('ドカーン！');
   G.foes.forEach((f, i) => { burst(f.lane * G.lw + G.lw / 2, f.y + f.h / 2, '#ffd23f', null, i); f.node.classList.add('out'); setTimeout(() => f.node.remove(), 240); });
   G.foes = []; hud();
@@ -532,7 +542,7 @@ function bossTick(dt) {
 }
 function bossAnswer(w, tag) {
   const b = G.boss; if (!b || b.wait || b.done || G.paused) return;
-  b.done = true; const q = b.q, ok = w === q.w, g = G;
+  b.done = true; const q = b.q, ok = w === q.w, g = G; let dead = false;
   if (!b.review || ok) record(q, ok);
   setStrip(ok ? said(q) : explain(q), !ok, WORDS[q.w].c);
   const bl = $('boss').querySelector('.bl'); if (bl) { bl.textContent = WORDS[q.w].en; bl.style.color = WORDS[q.w].c; }
@@ -549,11 +559,12 @@ function bossAnswer(w, tag) {
     }
   } else {
     G.combo = 0; if (btn(q.w)) { again(btn(q.w), 'tell'); const s = btn(q.w).querySelector('small'); if (s) s.hidden = false; }
-    if (b.review) b.list.push(q); else { b.redo.push(q); damage(); }
+    if (b.review) b.list.push(q); else { b.redo.push(q); dead = damage(); }
   }
-  hud(); if (G.hearts <= 0) return;
-  setTimeout(() => {
+  hud();
+  const go = () => {
     if (G !== g || G.boss !== b) return;
+    if (dead) return finish(false);
     const next = () => {
       if (G !== g || G.boss !== b) return;
       if (G.paused) return setTimeout(next, 300);
@@ -562,7 +573,8 @@ function bossAnswer(w, tag) {
       bossDown();
     };
     next();
-  }, ok ? 1900 : 3400);
+  };
+  if (ok) setTimeout(go, 1900); else hold(go);
 }
 function bossDown() {
   Snd.fx('boom'); const g = G; g.paused = true; g.boss.wait = true;
@@ -685,6 +697,7 @@ window.addEventListener('pagehide', persist);
 document.addEventListener('keydown', (e) => {
   if (!G || $('play').hidden || !$('modal').hidden) return;
   if (e.key === 'Escape') return pause();
+  if (G.read) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!e.repeat) $('nextQ').click(); } return; }
   const b = $('pad').children[+e.key - 1]; if (b) (b.dataset.w ? tap(b.dataset.w) : bossAnswer(ALL_Q.get(+b.dataset.id).w, +b.dataset.id));
 });
 
